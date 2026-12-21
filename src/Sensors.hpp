@@ -275,6 +275,8 @@ class Sensors {
 
   void setCO2RecalibrationFactor(int ppmValue);
 
+  void setAutoSelfCalibration(bool enable, uint16_t sampleIntervalSecs = 300);
+
   void detectI2COnly(bool enable);
 
   String getLibraryVersion() const;

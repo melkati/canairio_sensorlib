@@ -252,6 +252,65 @@ void Sensors::setCO2RecalibrationFactor(int ppmValue) {
 }
 
 /**
+ * @brief Enable or disable the automatic self-calibration (ASC/ABC) of the CO2 sensor.
+ *
+ * Call it after init(), once the sensor is registered.
+ *  - SCD30: ASC via selfCalibrationEnabled().
+ *  - MH-Z19: ABC via autoCalibration().
+ *  - SCD4x: ASC. Its default periods (initial 48 h, standard 168 h) assume one sample
+ *    every 5 minutes, so they are scaled to the real sample interval. The settings are
+ *    persisted to the sensor EEPROM only when they change, because the EEPROM has a
+ *    limited write endurance and this method may run on every boot. The sensor is left
+ *    in periodic measurement mode afterwards.
+ *  - CM1106 and SenseAir S8 keep the ABC set at init.
+ *
+ * @param enable true to enable the automatic self-calibration.
+ * @param sampleIntervalSecs real interval between SCD4x samples, in seconds (SCD4x only).
+ */
+void Sensors::setAutoSelfCalibration(bool enable, uint16_t sampleIntervalSecs) {
+  if (isSensorRegistered(SENSORS::SSCD30)) {
+    DEBUG("-->[SLIB] SCD30 auto self-calibration\t:", enable ? "ON" : "OFF");
+    scd30.selfCalibrationEnabled(enable);
+  }
+  if (isSensorRegistered(SENSORS::SMHZ19)) {
+    DEBUG("-->[SLIB] MH-Z19 auto baseline (ABC)\t:", enable ? "ON" : "OFF");
+    mhz19.autoCalibration(enable);
+  }
+  if (isSensorRegistered(SENSORS::SSCD4X)) {
+    uint16_t wantAsc = enable ? 1 : 0, wantInit = 0, wantStd = 0;
+    if (enable) {
+      const float defaultIntervalMin = 5.0f;
+      float actualIntervalMin = (sampleIntervalSecs ? sampleIntervalSecs : 300) / 60.0f;
+      float scale = defaultIntervalMin / actualIntervalMin;
+      wantStd = ((uint16_t)(168.0f * scale + 0.5f)) & ~0x3;  // multiple of 4 hours
+      wantInit = ((uint16_t)(48.0f * scale + 0.5f)) & ~0x3;
+      wantStd = constrain(wantStd, 4, 1024);
+      wantInit = constrain(wantInit, 4, 1024);
+    }
+    scd4x.stopPeriodicMeasurement();  // configuration commands need the sensor idle
+    delay(510);
+    uint16_t curAsc = 0, curInit = 0, curStd = 0;
+    scd4x.getAutomaticSelfCalibration(curAsc);
+    scd4x.getAutomaticSelfCalibrationInitialPeriod(curInit);
+    scd4x.getAutomaticSelfCalibrationStandardPeriod(curStd);
+    bool changed = (curAsc != wantAsc) || (enable && (curInit != wantInit || curStd != wantStd));
+    if (devmode)
+      Serial.printf("-->[SLIB] SCD4x ASC %s init:%uh std:%uh %s\r\n", enable ? "ON" : "OFF",
+                    wantInit, wantStd, changed ? "(persisting)" : "(unchanged)");
+    if (changed) {
+      if (enable) {
+        scd4x.setAutomaticSelfCalibrationInitialPeriod(wantInit);
+        scd4x.setAutomaticSelfCalibrationStandardPeriod(wantStd);
+      }
+      scd4x.setAutomaticSelfCalibration(wantAsc);
+      scd4x.persistSettings();
+    }
+    delay(50);
+    scd4x.startPeriodicMeasurement();
+  }
+}
+
+/**
  * @brief set CO2 altitude offset (m)
  * @param altitude (m).
  *
