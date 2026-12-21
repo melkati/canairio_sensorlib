@@ -385,14 +385,21 @@ void Sensors::setCO2RecalibrationFactor(int ppmValue) {
  * @param sampleIntervalSecs real interval between SCD4x samples, in seconds (SCD4x only).
  */
 void Sensors::setAutoSelfCalibration(bool enable, uint16_t sampleIntervalSecs) {
+  (void)enable;
+  (void)sampleIntervalSecs;
+#if SLIB_HAS_SCD30
   if (isSensorRegistered(SENSORS::SSCD30)) {
     DEBUG("-->[SLIB] SCD30 auto self-calibration\t:", enable ? "ON" : "OFF");
     scd30.selfCalibrationEnabled(enable);
   }
+#endif
+#if SLIB_HAS_MHZ19
   if (isSensorRegistered(SENSORS::SMHZ19)) {
     DEBUG("-->[SLIB] MH-Z19 auto baseline (ABC)\t:", enable ? "ON" : "OFF");
     mhz19.autoCalibration(enable);
   }
+#endif
+#if SLIB_HAS_SCD4X
   if (isSensorRegistered(SENSORS::SSCD4X)) {
     uint16_t wantAsc = enable ? 1 : 0, wantInit = 0, wantStd = 0;
     if (enable) {
@@ -427,6 +434,7 @@ void Sensors::setAutoSelfCalibration(bool enable, uint16_t sampleIntervalSecs) {
     scd4x.startPeriodicMeasurement();
     lowPowerData.measurementMode = PERIODIC_MEASUREMENT;
   }
+#endif
 }
 
 /**
