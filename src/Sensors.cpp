@@ -238,20 +238,24 @@ void Sensors::setCO2RecalibrationFactor(int ppmValue) {
  * @brief Enable/disable the sensor's automatic self-calibration (ASC/ABC).
  *
  * Sensor-specific behaviour:
- *  - SCD4x: enables ASC. The ASC period parameters assume 5-minute sampling, so
- *    they are scaled to the actual sampling/sleep interval and persisted. The
- *    settings are written to EEPROM only when they actually change (persist_settings
- *    has limited write endurance and this is called on every boot).
+ *  - SCD4x: enables ASC. In periodic measurement it uses the datasheet default
+ *    periods (initial 44 h, standard 156 h). In single shot operation the sensor
+ *    counts every shot as 5 minutes, so the 2 and 7 days recommended by Sensirion
+ *    are scaled to the real interval between shots. The settings are written to
+ *    EEPROM only when they actually change (persist_settings has limited write
+ *    endurance and this is called on every boot).
  *  - SCD30: native ASC via selfCalibrationEnabled().
  *  - MH-Z19: ABC via autoCalibration() (overrides the hard-coded default in init).
  *  - CM1106 / SenseAir S8: ABC is already enabled at init; nothing to toggle here.
  *
- * @param enable            true to enable auto self-calibration
- * @param sleepIntervalSecs measurement/sleep interval in seconds (SCD4x ASC scaling)
+ * @param enable                 true to enable auto self-calibration
+ * @param singleShotIntervalSecs average seconds between single shots, only for an SCD41
+ *                               that runs in single shot mode. 0 (default) means
+ *                               periodic measurement.
  *
  * See: https://github.com/melkati/CO2-Gadget/issues/250
  */
-void Sensors::setAutoSelfCalibration(bool enable, uint16_t sleepIntervalSecs) {
+void Sensors::setAutoSelfCalibration(bool enable, uint16_t singleShotIntervalSecs) {
   if (isSensorRegistered(SENSORS::SSCD30)) {
     if (devmode) Serial.println("-->[SLIB] SCD30 auto self-calibration\t: " + String(enable ? "ON" : "OFF"));
     scd30.selfCalibrationEnabled(enable);
@@ -261,19 +265,14 @@ void Sensors::setAutoSelfCalibration(bool enable, uint16_t sleepIntervalSecs) {
     mhz19.autoCalibration(enable);
   }
   if (isSensorRegistered(SENSORS::SSCD4X)) {
-    uint16_t wantAsc = enable ? 1 : 0, wantInit = 0, wantStd = 0;
-    if (enable) {
-      // Default ASC periods (initial 48 h / standard 168 h) assume 5-minute
-      // sampling; scale them to the actual interval. See CO2-Gadget issue #250.
-      const float defaultIntervalMin = 5.0f;
-      float actualIntervalMin = (sleepIntervalSecs ? sleepIntervalSecs : 300) / 60.0f;
-      float scale = defaultIntervalMin / actualIntervalMin;
-      wantStd  = ((uint16_t)(168.0f * scale + 0.5f)) & ~0x3;  // round to multiple of 4
-      wantInit = ((uint16_t)(48.0f  * scale + 0.5f)) & ~0x3;
-      if (wantStd  < 4)    wantStd  = 4;
-      if (wantStd  > 1024) wantStd  = 1024;
-      if (wantInit < 4)    wantInit = 4;
-      if (wantInit > 1024) wantInit = 1024;
+    uint16_t wantAsc = enable ? 1 : 0;
+    uint16_t wantInit = 44, wantStd = 156;  // hours, datasheet defaults
+    if (singleShotIntervalSecs > 0) {
+      const float scale = 300.0f / singleShotIntervalSecs;
+      wantInit = ((uint16_t)(48.0f * scale + 0.5f)) & ~0x3;  // multiple of 4 hours
+      wantStd = ((uint16_t)(168.0f * scale + 0.5f)) & ~0x3;
+      wantInit = constrain(wantInit, 4, 1024);
+      wantStd = constrain(wantStd, 4, 1024);
     }
     scd4x.stopPeriodicMeasurement();  // configuration commands require the sensor idle
     lowPowerData.measurementMode = STOP;
