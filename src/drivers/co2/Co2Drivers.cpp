@@ -35,6 +35,21 @@ bool Scd30Driver::begin() {
     setTempOffset(_sensors.toffset * 100);
     delay(10);
   }
+
+  if (_sensors.lowPowerData.lowPowerMode == HIGH_PERFORMANCE) {
+    if (!_sensors.scd30.setMeasurementInterval(2)) {
+      _sensors.DEBUG("[W][SLIB] SCD30 periodic measure\t: setting error");
+    }
+  }
+
+  if (_sensors.lowPowerData.lowPowerMode == BASIC_LOWPOWER) {
+    if (!_sensors.scd30.setMeasurementInterval(_sensors.sample_time)) {
+      _sensors.DEBUG("[W][SLIB] SCD30 basic low power measure\t: setting error");
+    } else {
+      _sensors.DEBUG("-->[SLIB] SCD30 basic low power measure interval\t:",
+                     String(_sensors.sample_time).c_str());
+    }
+  }
   return true;
 }
 
@@ -103,9 +118,57 @@ bool Scd4xDriver::begin() {
     Serial.println("-->[SLIB] SCD4x new offset\t: Temp offset to " + String(_sensors.toffset));
     setTempOffset(_sensors.toffset);
   }
-  error = _sensors.scd4x.startPeriodicMeasurement();
-  if (error)
-    _sensors.DEBUG("[W][SLIB] SCD4x periodic measure\t: starting error:", String(error).c_str());
+
+  uint16_t dummyCO2;
+  float dummyTemp, dummyHumi;
+  switch (_sensors.lowPowerData.lowPowerMode) {
+    case BASIC_LOWPOWER:  // Low power periodic measurement (one sample every 30 s)
+      _sensors.setSampleTime(30);
+      _sensors.scd4x.stopPeriodicMeasurement();  // setTemp/AltitudeOffset may have restarted it
+      error = _sensors.scd4x.startLowPowerPeriodicMeasurement();
+      _sensors.lowPowerData.measurementMode = PERIODIC_LOW_POWER;
+      if (error)
+        _sensors.DEBUG("[W][SLIB] SCD4x basic low power measure\t: starting error:",
+                       String(error).c_str());
+      break;
+    case MEDIUM_LOWPOWER:  // Idle single shot operation (SCD41 only)
+      _sensors.scd4x.stopPeriodicMeasurement();
+      error = _sensors.scd4x.measureSingleShot();
+      if (error)
+        _sensors.DEBUG("[W][SLIB] SCD4x idle single shot\t: measureSingleShot() error:",
+                       String(error).c_str());
+      error = _sensors.scd4x.readMeasurement(dummyCO2, dummyTemp, dummyHumi);
+      _sensors.lowPowerData.measurementMode = SINGLE_SHOOT;
+      if (error)
+        _sensors.DEBUG("[W][SLIB] SCD4x idle single shot\t: readMeasurement() error:",
+                       String(error).c_str());
+      break;
+    case MAXIMUM_LOWPOWER:  // Power cycled single shot operation (SCD41 only). Preferable
+                            // to idle single shot only above 380 s between samples.
+      _sensors.scd4x.stopPeriodicMeasurement();
+      _sensors.scd4x.powerDown();
+      _sensors.scd4x.wakeUp();
+      error = _sensors.scd4x.measureSingleShot();
+      if (error)
+        _sensors.DEBUG("[W][SLIB] SCD4x power cycled single shot\t: measureSingleShot() error:",
+                       String(error).c_str());
+      // dummy read to discard the first measurement after wake up
+      error = _sensors.scd4x.readMeasurement(dummyCO2, dummyTemp, dummyHumi);
+      _sensors.lowPowerData.measurementMode = SINGLE_SHOOT;
+      if (error)
+        _sensors.DEBUG("[W][SLIB] SCD4x power cycled single shot\t: readMeasurement() error:",
+                       String(error).c_str());
+      break;
+    case HIGH_PERFORMANCE:
+    default:
+      _sensors.setSampleTime(5);
+      error = _sensors.scd4x.startPeriodicMeasurement();
+      _sensors.lowPowerData.measurementMode = PERIODIC_MEASUREMENT;
+      if (error)
+        _sensors.DEBUG("[W][SLIB] SCD4x periodic measure\t: starting error:",
+                       String(error).c_str());
+      break;
+  }
   return true;
 }
 
@@ -116,10 +179,22 @@ bool Scd4xDriver::read() {
   // Read only when a new sample is available: reading an empty buffer returns an
   // error (NACK) and costs a bus transaction for nothing.
   bool sensorDataReady = false;
-  uint16_t error = _sensors.scd4x.getDataReadyFlag(sensorDataReady);
+  uint16_t error = 0;
+  switch (_sensors.lowPowerData.lowPowerMode) {
+    case MEDIUM_LOWPOWER:
+      _sensors.scd4x.measureSingleShot();
+      break;
+    case MAXIMUM_LOWPOWER:
+      _sensors.scd4x.wakeUp();
+      _sensors.scd4x.measureSingleShot();
+      break;
+    default:
+      break;
+  }
+  error = _sensors.scd4x.getDataReadyFlag(sensorDataReady);
+  if (!error && sensorDataReady) error = _sensors.scd4x.readMeasurement(tCO2, tCO2temp, tCO2humi);
+  if (_sensors.lowPowerData.lowPowerMode == MAXIMUM_LOWPOWER) _sensors.scd4x.powerDown();
   if (error || !sensorDataReady) return false;
-  error = _sensors.scd4x.readMeasurement(tCO2, tCO2temp, tCO2humi);
-  if (error) return false;
   _sensors.CO2Val = tCO2;
   _sensors.CO2humi = tCO2humi;
   _sensors.CO2temp = tCO2temp;

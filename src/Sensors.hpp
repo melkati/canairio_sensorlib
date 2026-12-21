@@ -43,12 +43,26 @@
 #include "drivers/pm/PmDrivers.h"
 #include "drivers/uart/UartDriver.h"
 
+// LOW POWER MODES (CO2 sensors with low power capability: SCD4x, SCD30)
+enum LowPowerModes { HIGH_PERFORMANCE, BASIC_LOWPOWER, MEDIUM_LOWPOWER, MAXIMUM_LOWPOWER };
+
+// MEASUREMENT MODES
+enum MeasurementModes { STOP, PERIODIC_MEASUREMENT, PERIODIC_LOW_POWER, SINGLE_SHOOT };
+
 /**
  * @brief CanAirIO Sensors Manager main class.
  * @authors \@hpsaturn and CanAir.IO contributers
  */
 class Sensors {
  public:
+  typedef struct {
+    LowPowerModes lowPowerMode = HIGH_PERFORMANCE;
+    MeasurementModes measurementMode = STOP;
+  } lowPowerData_t;
+
+  /// Low power configuration and state
+  lowPowerData_t lowPowerData;
+
   /// SCD4x model detected at init ("SCD40", "SCD41" or "NONE")
   String scd4xModel = "NONE";
 
@@ -154,6 +168,12 @@ class Sensors {
   Sensors &operator=(const Sensors &) = delete;
 
   void init(u_int pms_type = 0, int pms_rx = PMS_RX, int pms_tx = PMS_TX);
+
+  void initCO2LowPowerMode(SENSORS sensor_type, LowPowerModes lowPowerMode);
+
+  void setLowPowerMode(LowPowerModes lowPowerMode);
+
+  LowPowerModes getLowPowerMode() const;
 
   void loop();
 

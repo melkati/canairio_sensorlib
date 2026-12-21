@@ -201,6 +201,42 @@ void Sensors::init(u_int pms_type, int pms_rx, int pms_tx) {
   printSensorsRegistered(true);
 }
 
+/**
+ * @brief Init only the CO2 sensors with low power capability (SCD4x and SCD30).
+ * @param sensor_type (mandatory) SENSORS enum value (not used yet).
+ * @param lowPowerMode (mandatory) LowPowerModes enum value. Only logged: the mode used
+ * by the drivers is lowPowerData.lowPowerMode, set with setLowPowerMode().
+ */
+void Sensors::initCO2LowPowerMode(SENSORS sensor_type, LowPowerModes lowPowerMode) {
+#ifdef CORE_DEBUG_LEVEL
+  if (CORE_DEBUG_LEVEL >= 3) devmode = true;
+#endif
+  if (devmode) {
+    Serial.printf("-->[SLIB] CanAirIO SensorsLib\t: v%sr%d\r\n", CSL_VERSION, CSL_REVISION);
+    Serial.printf("-->[SLIB] sensorslib devmod\t: %s\r\n", devmode ? "true" : "false");
+  }
+
+  Serial.println("-->[SLIB] temperature offset\t: " + String(toffset));
+  Serial.println("-->[SLIB] altitude offset   \t: " + String(altoffset));
+  Serial.println("-->[SLIB] sea level pressure\t: " + String(sealevel) + " hPa");
+  Serial.printf("-->[SLIB] only i2c sensors  \t: %s\r\n", i2conly ? "true" : "false");
+  Serial.printf("-->[SLIB] only CO2 low power \t: %s\r\n",
+                lowPowerMode != HIGH_PERFORMANCE ? "true" : "false");
+
+  startI2C();
+  _scd30.begin();
+  _scd4x.begin();
+  printSensorsRegistered(true);
+}
+
+/// set the low power mode used by the CO2 drivers on their next begin()/read()
+void Sensors::setLowPowerMode(LowPowerModes lowPowerMode) {
+  lowPowerData.lowPowerMode = lowPowerMode;
+}
+
+/// get the low power mode
+LowPowerModes Sensors::getLowPowerMode() const { return lowPowerData.lowPowerMode; }
+
 /// set loop time interval for each sensor sample
 void Sensors::setSampleTime(int seconds) {
   sample_time = seconds;
@@ -243,11 +279,13 @@ void Sensors::setCO2RecalibrationFactor(int ppmValue) {
     uint16_t frcCorrection = 0;
     uint16_t error = 0;
     scd4x.stopPeriodicMeasurement();
+    lowPowerData.measurementMode = STOP;
     delay(510);
     error = scd4x.performForcedRecalibration(ppmValue, frcCorrection);
     if (error) Serial.printf("-->[SLIB] SCD4X recalibration\t: error frc:%d\r\n", frcCorrection);
     delay(50);
     scd4x.startPeriodicMeasurement();
+    lowPowerData.measurementMode = PERIODIC_MEASUREMENT;
   }
 }
 
@@ -288,6 +326,7 @@ void Sensors::setAutoSelfCalibration(bool enable, uint16_t sampleIntervalSecs) {
       wantInit = constrain(wantInit, 4, 1024);
     }
     scd4x.stopPeriodicMeasurement();  // configuration commands need the sensor idle
+    lowPowerData.measurementMode = STOP;
     delay(510);
     uint16_t curAsc = 0, curInit = 0, curStd = 0;
     scd4x.getAutomaticSelfCalibration(curAsc);
@@ -307,6 +346,7 @@ void Sensors::setAutoSelfCalibration(bool enable, uint16_t sampleIntervalSecs) {
     }
     delay(50);
     scd4x.startPeriodicMeasurement();
+    lowPowerData.measurementMode = PERIODIC_MEASUREMENT;
   }
 }
 
@@ -326,10 +366,12 @@ void Sensors::setCO2AltitudeOffset(float altitude) {
   }
   if (isSensorRegistered(SENSORS::SSCD4X)) {
     scd4x.stopPeriodicMeasurement();
+    lowPowerData.measurementMode = STOP;
     delay(510);
     scd4x.setSensorAltitude(altoffset);
     delay(100);
     scd4x.startPeriodicMeasurement();
+    lowPowerData.measurementMode = PERIODIC_MEASUREMENT;
   }
 }
 
