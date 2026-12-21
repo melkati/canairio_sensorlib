@@ -291,8 +291,13 @@ void Sensors::initCO2LowPowerMode(SENSORS sensor_type, LowPowerModes lowPowerMod
                 lowPowerMode != HIGH_PERFORMANCE ? "true" : "false");
 
   startI2C();
+#if SLIB_HAS_SCD30
   _scd30.begin();
+#endif
+#if SLIB_HAS_SCD4X
   _scd4x.begin();
+#endif
+  (void)sensor_type;
   printSensorsRegistered(true);
 }
 

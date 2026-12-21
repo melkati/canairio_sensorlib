@@ -29,6 +29,7 @@ float Sensors::hpaCalculation(float altitude) {
  * Needs the sensor idle (no periodic measurement running).
  * @return true on success. Bit 12 of the word is the variant: 0 SCD40, 1 SCD41.
  */
+#if SLIB_HAS_SCD4X
 bool Sensors::readSCD4xFeatureSet() {
   uint16_t featureSet = 0;
   uint16_t error = scd4x.getFeatures(featureSet);
@@ -40,6 +41,9 @@ bool Sensors::readSCD4xFeatureSet() {
   scd4xFeatureSet = featureSet;
   return true;
 }
+#else
+bool Sensors::readSCD4xFeatureSet() { return false; }
+#endif
 
 /**
  * @brief Detect the SCD4x model. Needs the sensor idle (no periodic measurement running).
