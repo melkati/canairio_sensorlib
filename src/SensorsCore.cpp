@@ -379,19 +379,23 @@ void Sensors::setCO2RecalibrationFactor(int ppmValue) {
  * Call it after init(), once the sensor is registered.
  *  - SCD30: ASC via selfCalibrationEnabled().
  *  - MH-Z19: ABC via autoCalibration().
- *  - SCD4x: ASC. Its default periods (initial 48 h, standard 168 h) assume one sample
- *    every 5 minutes, so they are scaled to the real sample interval. The settings are
- *    persisted to the sensor EEPROM only when they change, because the EEPROM has a
- *    limited write endurance and this method may run on every boot. The sensor is left
- *    in periodic measurement mode afterwards.
+ *  - SCD4x: ASC. In periodic measurement the sensor tracks the elapsed time, so the
+ *    datasheet default periods are used (initial 44 h, standard 156 h). In single shot
+ *    operation it counts every shot as 5 minutes, so the 2 and 7 days recommended by
+ *    Sensirion are scaled to the real interval between shots. The settings are persisted
+ *    to the sensor EEPROM only when they change, because the EEPROM has a limited write
+ *    endurance and this method may run on every boot. The sensor is left in periodic
+ *    measurement mode afterwards.
  *  - CM1106 and SenseAir S8 keep the ABC set at init.
  *
  * @param enable true to enable the automatic self-calibration.
- * @param sampleIntervalSecs real interval between SCD4x samples, in seconds (SCD4x only).
+ * @param singleShotIntervalSecs average seconds between single shots, only for an SCD41 or
+ *        SCD43 that the application runs in single shot mode. 0 (default) means periodic
+ *        measurement.
  */
-void Sensors::setAutoSelfCalibration(bool enable, uint16_t sampleIntervalSecs) {
+void Sensors::setAutoSelfCalibration(bool enable, uint16_t singleShotIntervalSecs) {
   (void)enable;
-  (void)sampleIntervalSecs;
+  (void)singleShotIntervalSecs;
 #if SLIB_HAS_SCD30
   if (isSensorRegistered(SENSORS::SSCD30)) {
     DEBUG("-->[SLIB] SCD30 auto self-calibration\t:", enable ? "ON" : "OFF");
@@ -406,15 +410,14 @@ void Sensors::setAutoSelfCalibration(bool enable, uint16_t sampleIntervalSecs) {
 #endif
 #if SLIB_HAS_SCD4X
   if (isSensorRegistered(SENSORS::SSCD4X)) {
-    uint16_t wantAsc = enable ? 1 : 0, wantInit = 0, wantStd = 0;
-    if (enable) {
-      const float defaultIntervalMin = 5.0f;
-      float actualIntervalMin = (sampleIntervalSecs ? sampleIntervalSecs : 300) / 60.0f;
-      float scale = defaultIntervalMin / actualIntervalMin;
-      wantStd = ((uint16_t)(168.0f * scale + 0.5f)) & ~0x3;  // multiple of 4 hours
-      wantInit = ((uint16_t)(48.0f * scale + 0.5f)) & ~0x3;
-      wantStd = constrain(wantStd, 4, 1024);
+    uint16_t wantAsc = enable ? 1 : 0;
+    uint16_t wantInit = 44, wantStd = 156;  // hours, datasheet defaults
+    if (singleShotIntervalSecs > 0) {
+      const float scale = 300.0f / singleShotIntervalSecs;
+      wantInit = ((uint16_t)(48.0f * scale + 0.5f)) & ~0x3;  // multiple of 4 hours
+      wantStd = ((uint16_t)(168.0f * scale + 0.5f)) & ~0x3;
       wantInit = constrain(wantInit, 4, 1024);
+      wantStd = constrain(wantStd, 4, 1024);
     }
     scd4x.stopPeriodicMeasurement();  // configuration commands need the sensor idle
     lowPowerData.measurementMode = STOP;
