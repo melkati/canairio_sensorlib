@@ -23,3 +23,33 @@ float Sensors::hpaCalculation(float altitude) {
   DEBUG("-->[SLIB] CO2 pressure (hPa)\t:", String(hpa).c_str());
   return hpa;
 }
+
+/**
+ * @brief Read the SCD4x feature set word (get_sensor_variant, 0x202F) into scd4xFeatureSet.
+ * Needs the sensor idle (no periodic measurement running).
+ * @return true on success. Bit 12 of the word is the variant: 0 SCD40, 1 SCD41.
+ */
+bool Sensors::readSCD4xFeatureSet() {
+  uint16_t featureSet = 0;
+  uint16_t error = scd4x.getFeatures(featureSet);
+  if (error) {
+    DEBUG("[W][SLIB] SCD4x getFeatures error\t:", String(error).c_str());
+    scd4xFeatureSet = 0;
+    return false;
+  }
+  scd4xFeatureSet = featureSet;
+  return true;
+}
+
+/**
+ * @brief Detect the SCD4x model. Needs the sensor idle (no periodic measurement running).
+ * @return "SCD40", "SCD41", or "NONE" when the sensor does not answer.
+ */
+String Sensors::getSCD4xModel() {
+  if (!readSCD4xFeatureSet()) {
+    scd4xModel = "NONE";
+  } else {
+    scd4xModel = ((scd4xFeatureSet & 0x1000) >> 12) ? "SCD41" : "SCD40";
+  }
+  return scd4xModel;
+}

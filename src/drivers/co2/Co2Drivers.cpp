@@ -89,6 +89,7 @@ bool Scd4xDriver::begin() {
   error = _sensors.scd4x.stopPeriodicMeasurement();
   if (error) return false;
   _sensors.sensorRegister(SENSORS::SSCD4X);
+  _sensors.DEBUG("-->[SLIB] SCD4x model\t\t:", _sensors.getSCD4xModel().c_str());
   _sensors.scd4x.getTemperatureOffset(tTemperatureOffset);
   _sensors.scd4x.getSensorAltitude(tSensorAltitude);
   _sensors.DEBUG("-->[SLIB] SCD4x Temp offset\t:", String(tTemperatureOffset).c_str());

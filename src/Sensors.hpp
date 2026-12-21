@@ -49,6 +49,12 @@
  */
 class Sensors {
  public:
+  /// SCD4x model detected at init ("SCD40", "SCD41" or "NONE")
+  String scd4xModel = "NONE";
+
+  /// SCD4x feature set word (0 if unknown)
+  uint16_t scd4xFeatureSet = 0;
+
   /// SPS30 values. Only for Sensirion SPS30 sensor.
   struct sps_values val;
 
@@ -303,6 +309,8 @@ class Sensors {
 
   UNIT getNextUnit();
 
+  String getSCD4xModel();
+
   void resetUnitsRegister();
 
   void resetSensorsRegister();
@@ -407,6 +415,8 @@ class Sensors {
 
   void CO2correctionAlt();
   float hpaCalculation(float altitude);
+
+  bool readSCD4xFeatureSet();
 
   void onSensorError(const char *msg);
 
