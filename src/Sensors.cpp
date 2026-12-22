@@ -1787,7 +1787,8 @@ void Sensors::CO2scd30Init() {
 
   if (uint16_t((scd30.getTemperatureOffset())) != (uint16_t(toffset * 100))) {
     DEBUG("-->[SLIB] SCD30 Temp offset to\t:", String(toffset).c_str());
-    setSCD30TempOffset(toffset);
+    // Adafruit_SCD30::setTemperatureOffset() expects hundredths of a degree C
+    setSCD30TempOffset(toffset * 100);
     delay(10);
   }
 
