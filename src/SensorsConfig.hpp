@@ -145,7 +145,8 @@
 #else
 #define SLIB_HAS_IKEAVK 0
 #endif
-#if (!defined(SLIB_SELECT_SENSORS) || defined(SLIB_ENABLE_PM5003T)) && !defined(SLIB_DISABLE_PM5003T)
+#if (!defined(SLIB_SELECT_SENSORS) || defined(SLIB_ENABLE_PM5003T)) && \
+    !defined(SLIB_DISABLE_PM5003T)
 #define SLIB_HAS_PM5003T 1
 #else
 #define SLIB_HAS_PM5003T 0
