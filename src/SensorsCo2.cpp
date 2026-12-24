@@ -27,7 +27,7 @@ float Sensors::hpaCalculation(float altitude) {
 /**
  * @brief Read the SCD4x feature set word (get_sensor_variant, 0x202F) into scd4xFeatureSet.
  * Needs the sensor idle (no periodic measurement running).
- * @return true on success. Bit 12 of the word is the variant: 0 SCD40, 1 SCD41.
+ * @return true on success. Bits 15-12 of the word are the variant.
  */
 #if SLIB_HAS_SCD4X
 bool Sensors::readSCD4xFeatureSet() {
@@ -47,13 +47,29 @@ bool Sensors::readSCD4xFeatureSet() { return false; }
 
 /**
  * @brief Detect the SCD4x model. Needs the sensor idle (no periodic measurement running).
- * @return "SCD40", "SCD41", or "NONE" when the sensor does not answer.
+ * Bit 12 alone is not enough: it is also set in the SCD43 (0101), which would be taken for
+ * an SCD41 (0001).
+ * @return "SCD40", "SCD41", "SCD42", "SCD43", or "NONE" when the sensor does not answer or
+ *         its variant is unknown.
  */
 String Sensors::getSCD4xModel() {
-  if (!readSCD4xFeatureSet()) {
-    scd4xModel = "NONE";
-  } else {
-    scd4xModel = ((scd4xFeatureSet & 0x1000) >> 12) ? "SCD41" : "SCD40";
+  scd4xModel = "NONE";
+  if (!readSCD4xFeatureSet()) return scd4xModel;
+  switch (scd4xFeatureSet >> 12) {
+    case 0:
+      scd4xModel = "SCD40";
+      break;
+    case 1:
+      scd4xModel = "SCD41";
+      break;
+    case 2:
+      scd4xModel = "SCD42";
+      break;
+    case 5:
+      scd4xModel = "SCD43";
+      break;
+    default:
+      break;
   }
   return scd4xModel;
 }

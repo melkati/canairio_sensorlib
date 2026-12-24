@@ -64,7 +64,7 @@ class Sensors {
   /// Low power configuration and state
   lowPowerData_t lowPowerData;
 
-  /// SCD4x model detected at init ("SCD40", "SCD41" or "NONE")
+  /// SCD4x model detected at init ("SCD40", "SCD41", "SCD42", "SCD43" or "NONE")
   String scd4xModel = "NONE";
 
   /// SCD4x feature set word (0 if unknown)
