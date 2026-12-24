@@ -103,7 +103,7 @@ bool Scd4xDriver::begin() {
   float tTemperatureOffset, offsetDifference;
   uint16_t tSensorAltitude;
   uint16_t error;
-  _sensors.scd4x.begin(Wire, SCD41_I2C_ADDR_62);
+  _sensors.scd4x.begin(Wire);
   error = _sensors.scd4x.stopPeriodicMeasurement();
   if (error) return false;
   _sensors.sensorRegister(SENSORS::SSCD4X);

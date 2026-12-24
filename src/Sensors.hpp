@@ -15,7 +15,6 @@
 #include <NOxGasIndexAlgorithm.h>
 #include <SensirionI2CSen5x.h>
 #include <SensirionI2CSgp41.h>
-#include <SensirionI2cScd4x.h>
 #include <SparkFun_Particle_Sensor_SN-GCJA5_Arduino_Library.h>
 #include <VOCGasIndexAlgorithm.h>
 #include <Wire.h>
@@ -39,6 +38,7 @@
 #include "drivers/GeigerDriver.h"
 #include "drivers/NoiseSensorDriver.h"
 #include "drivers/co2/Co2Drivers.h"
+#include "drivers/co2/Scd4xSensor.h"
 #include "drivers/env/EnvDrivers.h"
 #include "drivers/gas/GasDrivers.h"
 #include "drivers/pm/PmDrivers.h"
@@ -165,7 +165,7 @@ class Sensors {
   S8_sensor s8sensor;
 #if SLIB_HAS_SCD4X
   /// SCD4x object sensor
-  SensirionI2cScd4x scd4x;
+  Scd4xSensor scd4x;
 #endif
 #if SLIB_HAS_SEN5X
   // SEN5x sensor PM
