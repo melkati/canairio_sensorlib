@@ -423,7 +423,7 @@ void Sensors::setAutoSelfCalibration(bool enable, uint16_t singleShotIntervalSec
     lowPowerData.measurementMode = STOP;
     delay(510);
     uint16_t curAsc = 0, curInit = 0, curStd = 0;
-    scd4x.getAutomaticSelfCalibration(curAsc);
+    scd4x.getAutomaticSelfCalibrationEnabled(curAsc);
     scd4x.getAutomaticSelfCalibrationInitialPeriod(curInit);
     scd4x.getAutomaticSelfCalibrationStandardPeriod(curStd);
     bool changed = (curAsc != wantAsc) || (enable && (curInit != wantInit || curStd != wantStd));
@@ -435,7 +435,7 @@ void Sensors::setAutoSelfCalibration(bool enable, uint16_t singleShotIntervalSec
         scd4x.setAutomaticSelfCalibrationInitialPeriod(wantInit);
         scd4x.setAutomaticSelfCalibrationStandardPeriod(wantStd);
       }
-      scd4x.setAutomaticSelfCalibration(wantAsc);
+      scd4x.setAutomaticSelfCalibrationEnabled(wantAsc);
       scd4x.persistSettings();
     }
     delay(50);

@@ -32,9 +32,9 @@ float Sensors::hpaCalculation(float altitude) {
 #if SLIB_HAS_SCD4X
 bool Sensors::readSCD4xFeatureSet() {
   uint16_t featureSet = 0;
-  uint16_t error = scd4x.getFeatures(featureSet);
+  uint16_t error = scd4x.getSensorVariantRaw(featureSet);
   if (error) {
-    DEBUG("[W][SLIB] SCD4x getFeatures error\t:", String(error).c_str());
+    DEBUG("[W][SLIB] SCD4x get variant error\t:", String(error).c_str());
     scd4xFeatureSet = 0;
     return false;
   }

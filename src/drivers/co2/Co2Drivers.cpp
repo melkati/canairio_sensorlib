@@ -103,7 +103,7 @@ bool Scd4xDriver::begin() {
   float tTemperatureOffset, offsetDifference;
   uint16_t tSensorAltitude;
   uint16_t error;
-  _sensors.scd4x.begin(Wire);
+  _sensors.scd4x.begin(Wire, SCD41_I2C_ADDR_62);
   error = _sensors.scd4x.stopPeriodicMeasurement();
   if (error) return false;
   _sensors.sensorRegister(SENSORS::SSCD4X);
@@ -194,7 +194,7 @@ bool Scd4xDriver::read() {
     default:
       break;
   }
-  error = _sensors.scd4x.getDataReadyFlag(sensorDataReady);
+  error = _sensors.scd4x.getDataReadyStatus(sensorDataReady);
   if (!error && sensorDataReady) error = _sensors.scd4x.readMeasurement(tCO2, tCO2temp, tCO2humi);
   if (_sensors.lowPowerData.lowPowerMode == MAXIMUM_LOWPOWER) _sensors.scd4x.powerDown();
   if (error || !sensorDataReady) return false;

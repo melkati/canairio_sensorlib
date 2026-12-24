@@ -13,9 +13,9 @@
 #include <DFRobot_MultiGasSensor.h>
 #include <MHZ19.h>
 #include <NOxGasIndexAlgorithm.h>
-#include <SensirionI2CScd4x.h>
 #include <SensirionI2CSen5x.h>
 #include <SensirionI2CSgp41.h>
+#include <SensirionI2cScd4x.h>
 #include <SparkFun_Particle_Sensor_SN-GCJA5_Arduino_Library.h>
 #include <VOCGasIndexAlgorithm.h>
 #include <Wire.h>
@@ -165,7 +165,7 @@ class Sensors {
   S8_sensor s8sensor;
 #if SLIB_HAS_SCD4X
   /// SCD4x object sensor
-  SensirionI2CScd4x scd4x;
+  SensirionI2cScd4x scd4x;
 #endif
 #if SLIB_HAS_SEN5X
   // SEN5x sensor PM
