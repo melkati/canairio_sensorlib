@@ -60,16 +60,15 @@ void Sensors::printHumTemp() {
  */
 bool Sensors::readAllSensors() {
   readAllComplete = false;
+  pmDataReady = false;
   if (!i2conly && dev_uart_type >= 0) {
     dataReady = pmSensorRead();
     DEBUG("-->[SLIB] UART data ready \t:", dataReady ? "true" : "false");
   }
   enableWire1();
 
-  sen5xRead();
   CO2scd30Read();
   GCJA5Read();
-  sps30Read();
   CO2scd4xRead();
   if (!sps30Read()) {
     sen5xRead();
@@ -126,11 +125,11 @@ void Sensors::init(u_int pms_type, int pms_rx, int pms_tx) {
 
   startI2C();
   CO2scd30Init();
-  sps30I2CInit();
   GCJA5Init();
   CO2scd4xInit();
-  if (!sps30I2CInit()) {
-    sen5xInit();
+  // Both use the address 0x69 and share commands: only the SEN5x is recognized by its name
+  if (!sen5xInit()) {
+    sps30I2CInit();
   }
   bmp280Init();
   bme280Init();
@@ -191,6 +190,9 @@ void Sensors::setSampleTime(int seconds) {
     if (devmode) Serial.println("-->[SLIB] SCD30 interval time\t: " + String(seconds));
   }
 }
+
+/// true if the last read of all sensors gave new particle values (I2C sensors)
+bool Sensors::isPMDataReady() { return pmDataReady; }
 
 /// get loop time interval for each sensor sample
 int Sensors::getSampleTime() { return sample_time; }
@@ -922,6 +924,23 @@ String Sensors::hwSerialRead(unsigned int lenght_buffer) {
 }
 
 /**
+ * @brief Ask the SPS30 on I2C if it has a new measurement.
+ *
+ * The timeout of SPS30::GetValues() does not work: without an answer it waits 4 seconds and gives
+ * the previous values as good.
+ */
+bool Sensors::sps30I2CDataReady() {
+  Wire.beginTransmission(SPS30_ADDRESS);
+  Wire.write(0x02);
+  Wire.write(0x02);
+  if (Wire.endTransmission() != 0 || Wire.requestFrom(SPS30_ADDRESS, 3) != 3) return false;
+  Wire.read();
+  bool ready = Wire.read() == 1;
+  Wire.read();  // CRC
+  return ready;
+}
+
+/**
  *  @brief Sensirion SPS30 particulate meter sensor read.
  *  @return true if reads succes.
  */
@@ -929,6 +948,19 @@ bool Sensors::sps30Read() {
   if (!isSensorRegistered(SENSORS::SSPS30)) return false;
   uint8_t ret, error_cnt = 0;
   delay(35);  // Delay for sincronization
+
+  if (dev_uart_type != SENSORS::SSPS30) {
+    static uint8_t missedReads = 0;
+    if (!sps30I2CDataReady()) {
+      DEBUG("[W][SLIB] SPS30 read \t\t: no new data");
+      if (++missedReads >= 3) {
+        missedReads = 0;
+        sps30.start();  // After a power cut it is idle. It has no effect if it is measuring
+      }
+      return false;
+    }
+    missedReads = 0;
+  }
 
   do {
     ret = sps30.GetValues(&val);
@@ -962,6 +994,7 @@ bool Sensors::sps30Read() {
   }
 
   dataReady = true;
+  pmDataReady = true;
 
   return true;
 }
@@ -1226,20 +1259,26 @@ void Sensors::sen5xRead() {
       massConcentrationPm1p0, massConcentrationPm2p5, massConcentrationPm4p0,
       massConcentrationPm10p0, ambientHumidity, ambientTemperature, vocIndex, noxIndex);
 
-  if (error) return;
+  // The values are NAN until the first measurement is ready
+  if (error || isnan(massConcentrationPm2p5) || isnan(massConcentrationPm10p0)) return;
 
-  pm1 = massConcentrationPm1p0;
-  pm25 = massConcentrationPm2p5;
-  pm4 = massConcentrationPm4p0;
-  pm10 = massConcentrationPm4p0;
-  temp = ambientTemperature;
-  humi = ambientHumidity;
+  pm1 = round(massConcentrationPm1p0);
+  pm25 = round(massConcentrationPm2p5);
+  pm4 = round(massConcentrationPm4p0);
+  pm10 = round(massConcentrationPm10p0);
   dataReady = true;
+  pmDataReady = true;
   DEBUG("-->[SLIB] SEN5x read\t\t: done!");
   unitRegister(UNIT::PM1);
   unitRegister(UNIT::PM25);
   unitRegister(UNIT::PM4);
   unitRegister(UNIT::PM10);
+
+  // The SEN50 has no temperature and humidity (NAN). A CO2 sensor gives its own, with its offset.
+  if (isSensorRegistered(SENSORS::SSCD30) || isSensorRegistered(SENSORS::SSCD4X)) return;
+  if (isnan(ambientTemperature) || isnan(ambientHumidity)) return;
+  temp = ambientTemperature;
+  humi = ambientHumidity;
   unitRegister(UNIT::TEMP);
   unitRegister(UNIT::HUM);
 }
@@ -1256,6 +1295,7 @@ void Sensors::GCJA5Read() {
   pm25 = _pm25;
   pm10 = _pm10;
   dataReady = true;
+  pmDataReady = true;
   DEBUG("-->[SLIB] GCJA5 read\t\t: done!");
   unitRegister(UNIT::PM1);
   unitRegister(UNIT::PM25);
@@ -2009,7 +2049,7 @@ String Sensors::getSCD4xModel() {
 }
 
 /// Panasonic SEN5X sensor init
-void Sensors::sen5xInit() {
+bool Sensors::sen5xInit() {
   sensorAnnounce(SENSORS::SSEN5X);
 #ifndef Wire1
   sen5x.begin(Wire);
@@ -2017,8 +2057,11 @@ void Sensors::sen5xInit() {
   sen5x.begin(Wire1);
 #endif
   uint16_t error;
+  unsigned char productName[32] = {0};
+  error = sen5x.getProductName(productName, sizeof(productName));
+  if (error || strncmp((const char *)productName, "SEN5", 4) != 0) return false;
   error = sen5x.deviceReset();
-  if (error) return;
+  if (error) return false;
   float tempOffset = 0.0;
   DEBUG("-->[SLIB] SEN5X Temp offset\t:",
         String(sen5x.getTemperatureOffsetSimple(tempOffset)).c_str());
@@ -2026,7 +2069,10 @@ void Sensors::sen5xInit() {
     sen5x.setTemperatureOffsetSimple(toffset);
     delay(10);
   }
+  error = sen5x.startMeasurement();
+  if (error) return false;
   sensorRegister(SENSORS::SSEN5X);
+  return true;
 }
 
 /// set SEN5X temperature compensation
@@ -2147,6 +2193,7 @@ void Sensors::unitRegister(UNIT unit) {
 void Sensors::resetAllVariables() {
   pm1 = 0;
   pm25 = 0;
+  pm4 = 0;
   pm10 = 0;
   CO2Val = 0;
   CO2humi = 0.0;

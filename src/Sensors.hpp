@@ -286,6 +286,8 @@ class Sensors {
 
   bool isDataReady();
 
+  bool isPMDataReady();
+
   void setSampleTime(int seconds);
 
   int getSampleTime();
@@ -415,6 +417,8 @@ class Sensors {
   int dev_uart_type = -1;
 
   bool dataReady;
+  /// new particle values in the last read
+  bool pmDataReady = false;
 
   bool readAllComplete = false;
 
@@ -479,7 +483,7 @@ class Sensors {
   void setSCD4xAltitudeOffset(float offset);
   uint16_t getSCD4xFeatureSet();
 
-  void sen5xInit();
+  bool sen5xInit();
   void sen5xRead();
   void setsen5xTempOffset(float offset);
 
@@ -516,6 +520,7 @@ class Sensors {
   bool senseAirS8Read();
   bool PM1006Init();
 
+  bool sps30I2CDataReady();
   bool sps30I2CInit();
   bool sps30UARTInit();
   bool sps30Read();
